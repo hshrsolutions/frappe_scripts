@@ -2,10 +2,11 @@
 
 Maintenance scripts for Frappe/ERPNext/HRMS benches (GroHRMS). One folder per topic.
 Every script must: default to a **dry run**, require an explicit `--apply`, and refuse to
-change data without a fresh backup. Customer data never goes in this repo.
+change data without a fresh backup. No personal data, passwords or employee records in this repo (shift/break configuration JSON is fine).
 
 | Script | What it does |
 |---|---|
+| `shifts/import_shift_types.py` | Create/update Shift Types with GroPunch break slots from a JSON export (`shifts/thenianantham_shift_types.json`); never imports last sync, requires `--process-after` |
 | `employees/reset_employees.py` | Delete all Employees on one site and reset the Employee ID series to 0, before a clean bulk upload. Flags: `--include-linked`, `--include-submitted-attendance` (HR must confirm the data is not needed) |
 
 ## Use on a server
