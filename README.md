@@ -6,6 +6,7 @@ change data without a fresh backup. No personal data, passwords or employee reco
 
 | Script | What it does |
 |---|---|
+| `salary/import_salary_structure.py` | Create the 13 Salary Components and the `Monthly Salary` structure (`salary/thenianantham_salary_structure.json`); never changes existing components; does not create per-employee Salary Structure Assignments |
 | `shifts/import_shift_types.py` | Create/update Shift Types with GroPunch break slots from a JSON export (`shifts/thenianantham_shift_types.json`); never imports last sync, requires `--process-after` |
 | `employees/reset_employees.py` | Delete all Employees on one site and reset the Employee ID series to 0, before a clean bulk upload. Flags: `--include-linked`, `--include-submitted-attendance` (HR must confirm the data is not needed) |
 
