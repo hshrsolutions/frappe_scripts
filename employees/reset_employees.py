@@ -16,6 +16,10 @@ Rules it enforces:
   * a database backup newer than 60 minutes must exist (sites/<site>/private/backups/*.sql.gz)
   * it refuses if any SUBMITTED document (Salary Slip, Payroll, Expense Claim ...) links to an employee
   * draft/plain links (Attendance, Employee Checkin, Shift Assignment ...) block it unless --include-linked
+  * submitted Attendance is removed only with --include-submitted-attendance (cancel, then delete), together
+    with --include-linked; every other submitted type still stops it
+  * linked rows are deleted in a safe order (Punch, Checkin, Enrolment, Device User, Attendance), then the Employees
+  * it does NOT touch the Biometric Device cursor (last_punch_time): the agent keeps reading NEW punches only
   * it never deletes Users, Shift Types, Branches, Departments or Designations
 """
 import argparse
@@ -78,6 +82,8 @@ def main():
 	ap.add_argument("--site", required=True)
 	ap.add_argument("--apply", action="store_true", help="really delete (default is a dry run)")
 	ap.add_argument("--include-linked", action="store_true", help="also delete non-submitted linked records")
+	ap.add_argument("--include-submitted-attendance", action="store_true",
+	                help="also CANCEL + delete submitted Attendance (and nothing else that is submitted)")
 	ap.add_argument("--type-site-name", default="", help="re-type the site name to confirm --apply")
 	args = ap.parse_args()
 
@@ -92,16 +98,23 @@ def main():
 	links = linked_doctypes()
 
 	# ---- what points at these employees ----
-	blockers, soft = [], []
+	by_dt = {}
 	for dt, fn in links:
+		by_dt.setdefault(dt, []).append(fn)
+	blockers, soft = [], []
+	for dt, fns in by_dt.items():
 		meta = frappe.get_meta(dt)
-		rows = frappe.db.sql(f"select count(*), {'sum(docstatus=1)' if meta.is_submittable else '0'} from `tab{dt}` where `{fn}` in %s", (employees or ("",),))
-		total, submitted = rows[0][0] or 0, int(rows[0][1] or 0)
-		if total:
-			(blockers if submitted else soft).append((dt, fn, total, submitted))
+		cond = " or ".join(f"`{fn}` in %(emps)s" for fn in fns)
+		sub = "sum(docstatus=1)" if meta.is_submittable else "0"
+		total, submitted = frappe.db.sql(f"select count(*), {sub} from `tab{dt}` where {cond}", {"emps": employees or ("",)})[0]
+		total, submitted = total or 0, int(submitted or 0)
+		if not total:
+			continue
+		allowed = args.include_submitted_attendance and dt == "Attendance"
+		(blockers if (submitted and not allowed) else soft).append((dt, fns, total, submitted))
 	print("\nLinked records:")
-	for dt, fn, total, submitted in blockers + soft:
-		print(f"  {dt}.{fn}: {total}" + (f"  ({submitted} SUBMITTED)" if submitted else ""))
+	for dt, fns, total, submitted in blockers + soft:
+		print(f"  {dt}.{'/'.join(fns)}: {total}" + (f"  ({submitted} SUBMITTED)" if submitted else ""))
 	if not (blockers or soft):
 		print("  none")
 
@@ -117,7 +130,8 @@ def main():
 
 	if blockers:
 		die("Submitted documents link to these employees (listed above). Deleting would break payroll/accounts.\n"
-		    "Cancel/handle them first - this script will not do it.")
+		    "Cancel/handle them first - this script will not do it.\n"
+		    "(Only submitted Attendance can be included, with --include-submitted-attendance.)")
 	if soft and not args.include_linked:
 		die("Linked records exist (listed above). Re-run with --include-linked to delete them too, "
 		    "or clear them yourself first.")
@@ -133,10 +147,19 @@ def main():
 		die("No database backup from the last 60 minutes in sites/%s/private/backups/. Take one first." % args.site)
 	print(f"\nBackup OK: {bk[0]} ({bk[1]:.0f} min old)")
 
-	# ---- delete linked (non-submitted) first, then employees ----
-	for dt, fn, total, _ in soft:
-		names = frappe.get_all(dt, filters={fn: ["in", employees]}, pluck="name")
-		for i, n in enumerate(names, 1):
+	# ---- delete linked records first (order matters: Checkin links to Attendance, Punch to Checkin) ----
+	order = ["Biometric Punch", "Employee Checkin", "Biometric Enrolment", "Biometric Device User", "Attendance"]
+	soft.sort(key=lambda r: order.index(r[0]) if r[0] in order else len(order))
+	for dt, fns, total, _ in soft:
+		names = set()
+		for fn in fns:
+			names.update(frappe.get_all(dt, filters={fn: ["in", employees]}, pluck="name"))
+		meta = frappe.get_meta(dt)
+		for i, n in enumerate(sorted(names), 1):
+			if meta.is_submittable and frappe.db.get_value(dt, n, "docstatus") == 1:
+				doc = frappe.get_doc(dt, n)
+				doc.flags.ignore_permissions = True
+				doc.cancel()
 			frappe.delete_doc(dt, n, force=1, ignore_permissions=True, delete_permanently=True)
 			if i % 200 == 0:
 				frappe.db.commit()

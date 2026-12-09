@@ -6,7 +6,7 @@ change data without a fresh backup. Customer data never goes in this repo.
 
 | Script | What it does |
 |---|---|
-| `employees/reset_employees.py` | Delete all Employees on one site and reset the Employee ID series to 0, before a clean bulk upload |
+| `employees/reset_employees.py` | Delete all Employees on one site and reset the Employee ID series to 0, before a clean bulk upload. Flags: `--include-linked`, `--include-submitted-attendance` (HR must confirm the data is not needed) |
 
 ## Use on a server
 
