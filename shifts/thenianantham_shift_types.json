@@ -81,7 +81,7 @@
     "late_label": "Din.Late"
    }
   ],
-  "name": "Shift 09:30-20:30"
+  "name": "Shift 09:30 AM - 08:30 PM"
  },
  {
   "start_time": "10:00:00",
@@ -144,7 +144,7 @@
     "late_label": "Din.Late"
    }
   ],
-  "name": "Shift 10:00-21:00"
+  "name": "Shift 10:00 AM - 09:00 PM"
  },
  {
   "start_time": "11:00:00",
@@ -206,6 +206,6 @@
     "late_label": "Din.Late"
    }
   ],
-  "name": "Shift 11:00-22:00"
+  "name": "Shift 11:00 AM - 10:00 PM"
  }
 ]
